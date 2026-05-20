@@ -1,46 +1,67 @@
 from __future__ import annotations
 import random
 from cargo.cargo_base import BaseCargo
-from core.event_bus import bus, EVT_CARGO_DAMAGED
+from core.event_bus import bus, EVT_BAX_SPEAK
+
+_ALIVE_ODDS = [True, True, False]   # 2:1 alive bias
+
+_BAX_UNOBSERVED = [
+    "Don't open the box. I mean it. Actually, maybe open the box.",
+    "Passenger status: undefined. Which I think means fine. Maybe.",
+    "Quantum passenger update: still Schrödinger's problem, not mine.",
+    "They may or may not be conscious. Legally we say 'probably'.",
+    "The passenger's alive status is technically a matter of philosophy at this speed.",
+]
+_BAX_ALIVE = [
+    "Passenger status confirmed: ALIVE. They look annoyed about it. Standard.",
+    "VIP status: conscious, irritable, three complaints filed. Alive.",
+    "The box has been metaphorically opened. They're fine. Very annoyed, but fine.",
+]
+_BAX_DEAD = [
+    "...passenger status is... look, it's complicated. Fly fast.",
+    "Cargo status: quantum collapse resolved. Unfavourably. Increase speed.",
+    "The box has been opened, theoretically. Don't think about it.",
+]
 
 
 class SchrodingerVIP(BaseCargo):
-    """
-    Ch.4: Sealed lead box. Contents simultaneously alive and dead.
-    Damage effect: pure RNG — randomizes ship inventory every 30 seconds.
-    Terminal climax: prove the ship doesn't exist → debt deleted.
-    """
-
-    SCRAMBLE_INTERVAL = 30.0
+    """Ch.4: Passenger in quantum superposition — observation collapses state."""
 
     def __init__(self):
         super().__init__("THE SCHRÖDINGER VIP")
-        self._scramble_timer = self.SCRAMBLE_INTERVAL
-        self._observed       = False    # observing collapses the wave function
+        self.alive_state: bool | None = None
+        self._high_speed_t = 0.0
+        self._comment_cd   = random.uniform(22.0, 38.0)
 
-    def _on_damage(self):
-        self._scramble_timer = max(5.0, self._scramble_timer - 10.0)
-        bus.emit(EVT_CARGO_DAMAGED, cargo=self, severity=1.0)
+    def update(self, dt: float, ship) -> None:
+        speed = ship.body.speed()
 
-    def update(self, dt: float, ship):
-        if not self.is_damaged:
-            return
-        self._scramble_timer -= dt
-        if self._scramble_timer <= 0:
-            self._scramble_timer = self.SCRAMBLE_INTERVAL
-            self._scramble_loadout(ship)
+        if speed > 200.0:
+            self._high_speed_t += dt
+            if self._high_speed_t > 4.0 and self.alive_state is None:
+                self.alive_state   = random.choice(_ALIVE_ODDS)
+                self._high_speed_t = 0.0
+        else:
+            self._high_speed_t = max(0.0, self._high_speed_t - dt * 0.4)
 
-    def _scramble_loadout(self, ship):
-        from ship.modules.thruster import Thruster
-        from ship.modules.life_support import LifeSupport
-        tiers = ["salvage", "standard", "military"]
-        new_thruster = Thruster(tier=random.choice(tiers))
-        ship.chain.install(new_thruster, 1)
+        self._comment_cd -= dt
+        if self._comment_cd <= 0.0:
+            self._comment_cd = random.uniform(28.0, 50.0)
+            if self.alive_state is None:
+                bus.emit(EVT_BAX_SPEAK, line=random.choice(_BAX_UNOBSERVED))
+            elif self.alive_state:
+                bus.emit(EVT_BAX_SPEAK, line=random.choice(_BAX_ALIVE))
+            else:
+                bus.emit(EVT_BAX_SPEAK, line=random.choice(_BAX_DEAD))
 
-    def observe(self):
-        """Opening the box collapses the superposition."""
-        self._observed = True
-        return random.choice(["ALIVE", "DEAD"])
+    def _on_damage(self) -> None:
+        if self.alive_state is None and random.random() < 0.45:
+            self.alive_state = random.choice(_ALIVE_ODDS)
+
+    def observe(self) -> str:
+        if self.alive_state is None:
+            self.alive_state = random.choice(_ALIVE_ODDS)
+        return "ALIVE" if self.alive_state else "DECEASED"
 
     def terminal_climax(self) -> str:
         return "union_dispatcher"
