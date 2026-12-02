@@ -118,7 +118,14 @@ class RigidBody2D:
             # to kill the "blur of death" feel — at 1.1x cap drag_k≈11,
             # at 2x cap drag_k≈40 (recovers in ~30ms).
             drag_k = 10.0 * (1.0 + excess_pct * 3.0)
-            self.vel = self.vel * (1.0 - excess_pct * dt * drag_k)
+            # excess * dt * drag_k exceeds 1 on a stalled frame (window drag,
+            # alt-tab, a long checkpoint write). Past that point the factor
+            # goes negative and each following frame multiplies speed until
+            # it is inf, and the flight renderer dies on int(pos). Clamp so
+            # drag can stop the ship but cannot reverse or amplify it.
+            # At 60fps the tuned cases stay under 1, so feel is unchanged.
+            damp = min(1.0, excess_pct * dt * drag_k)
+            self.vel = self.vel * (1.0 - damp)
 
         self.pos = self.pos + self.vel * dt
         self._force = Vec2()   # reset accumulator
