@@ -788,7 +788,16 @@ class Game:
                 return
             # H = Epic 11.1c harmonica heal session. Locks rotation,
             # +5 hull over 6s, blocked within 300 px of an active barge.
+            # Chapter 3 paperwork also rolls H as a filing key. That
+            # handler lives in RunManager.handle_key, which this shortcut
+            # used to skip — the form never filed, and four seconds later
+            # the miss penalty hit the hull. Let the cargo consume H first.
             if event.key == pygame.K_h:
+                cargo = self.ship.cargo if self.ship is not None else None
+                if (cargo is not None
+                        and hasattr(cargo, "handle_key")
+                        and cargo.handle_key(event)):
+                    return
                 self.run_mgr.start_harmonica_session()
                 return
             self.run_mgr.handle_key(event)
