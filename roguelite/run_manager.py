@@ -2215,8 +2215,11 @@ class RunManager:
                          line="Not now, mate — there's a barge near. "
                               "Get clear an' I'll play.")
                 return False
-        # Hull at full? Decline politely.
-        if getattr(self._ship, "hull", 0) >= S.HULL_MAX:
+        # Hull at the difficulty ceiling? Decline politely. CASUAL's
+        # ceiling sits above HULL_MAX; comparing to HULL_MAX locked the
+        # harmonica out of restoring that headroom.
+        hull_cap = getattr(self._ship, "hull_cap", S.HULL_MAX)
+        if getattr(self._ship, "hull", 0) >= hull_cap:
             bus.emit(EVT_BAX_SPEAK,
                      line="Hull's pristine. Save it for when you actually need it, eh?")
             return False
@@ -2278,7 +2281,11 @@ class RunManager:
             self._harm_heal_total * progress)
         delta = target_total - self._harm_heal_paid
         if delta > 0:
-            ship.hull = min(S.HULL_MAX, ship.hull + delta)
+            if hasattr(ship, "repair"):
+                ship.repair(delta)
+            else:
+                cap = getattr(ship, "hull_cap", S.HULL_MAX)
+                ship.hull = min(max(ship.hull, cap), ship.hull + delta)
             self._harm_heal_paid += delta
         if self._harm_session_t <= 0:
             ship.harm_session_active = False
@@ -2386,7 +2393,9 @@ class RunManager:
         from ship.gun import Gun
 
         ship._destroyed = False
-        ship.hull = S.HULL_MAX
+        # New clone keeps the difficulty ceiling. Writing HULL_MAX here
+        # stripped CASUAL's +30 for every retry after the first death.
+        ship.hull = getattr(ship, "hull_cap", S.HULL_MAX)
         ship.body = RigidBody2D(S.SCREEN_W / 2, S.SCREEN_H / 2, mass=ship.body.mass)
         ship.body.angle = 270.0
         ship.body.vel = Vec2()

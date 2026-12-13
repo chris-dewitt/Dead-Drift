@@ -1018,14 +1018,11 @@ class Game:
         elif event.key in (_pg.K_RETURN, _pg.K_SPACE):
             _, _, key = self._DIFF_OPTS[self._diff_cursor]
             self.meta.set_difficulty(key)
-            # Apply hull delta immediately on the ship
-            delta = self.meta.hull_start_delta()
-            if delta != 0 and self.ship is not None:
-                import config.settings as _S
-                self.ship.hull = max(1.0, min(
-                    _S.HULL_MAX + delta,
-                    self.ship.hull + delta,
-                ))
+            # Apply hull delta immediately on the ship. CASUAL also raises
+            # the heal ceiling; otherwise the next canister or shop patch
+            # clamps the bonus away.
+            if self.ship is not None:
+                self.ship.apply_difficulty_hull(self.meta.hull_start_delta())
             self._goto(GameState.FLIGHT)
 
     def _render_difficulty_select(self) -> None:
