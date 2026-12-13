@@ -56,7 +56,76 @@ def test_difficulty_hull_delta_still_exceeds_max():
     """The casual headroom itself is intentional — only the fraction clamps."""
     from ship.ship import PlayerShip
     ship = PlayerShip()
-    delta = 30
-    ship.hull = max(1.0, min(S.HULL_MAX + delta, ship.hull + delta))
+    ship.apply_difficulty_hull(30)
     assert ship.hull == S.HULL_MAX + 30
+    assert ship.hull_cap == S.HULL_MAX + 30
     assert ship.hull_pct == 1.0
+
+
+def test_repair_does_not_strip_casual_headroom():
+    """A fuel canister calls ship.repair(12). That used to snap CASUAL's
+    230 hull down to HULL_MAX because the heal was `min(HULL_MAX, hull + 12)`."""
+    from ship.ship import PlayerShip
+    ship = PlayerShip()
+    ship.apply_difficulty_hull(30)
+    ship.repair(12.0)
+    assert ship.hull == S.HULL_MAX + 30
+    # Below the ceiling the same patch still heals, and can reach it.
+    ship.hull = S.HULL_MAX
+    ship.repair(12.0)
+    assert ship.hull == S.HULL_MAX + 12
+    ship.hull = S.HULL_MAX - 10
+    ship.repair(50.0)
+    assert ship.hull == S.HULL_MAX + 30
+
+
+def test_irons_repairs_still_reach_standard_max():
+    from ship.ship import PlayerShip
+    ship = PlayerShip()
+    ship.apply_difficulty_hull(-20)
+    assert ship.hull == S.HULL_MAX - 20
+    assert ship.hull_cap == S.HULL_MAX
+    ship.repair(100.0)
+    assert ship.hull == S.HULL_MAX
+
+
+def test_canister_grab_does_not_strip_casual_hull():
+    from roguelite.run_manager import RunManager
+    from ship.ship import PlayerShip
+    rm = RunManager.__new__(RunManager)
+    ship = PlayerShip()
+    ship.apply_difficulty_hull(30)
+    rm._ship = ship
+    rm._on_canister_grab()
+    assert ship.hull == S.HULL_MAX + 30
+
+
+def test_shop_hull_items_respect_casual_ceiling():
+    from roguelite.shop import _POOL_ALL
+    from ship.ship import PlayerShip
+    ship = PlayerShip()
+    ship.apply_difficulty_hull(30)
+    patch = next(item for item in _POOL_ALL if item.tag == "hull_patch")
+    drone = next(item for item in _POOL_ALL if item.tag == "repair_drone")
+    patch.apply(ship, None)
+    assert ship.hull == S.HULL_MAX + 30
+    ship.hull = S.HULL_MAX - 10
+    drone.apply(ship, None)
+    assert ship.hull == S.HULL_MAX + 30
+
+
+def test_respawn_after_death_keeps_casual_ceiling():
+    from roguelite.run_manager import RunManager
+    from ship.ship import PlayerShip
+    rm = RunManager.__new__(RunManager)
+    rm._restart_current_sector = lambda _ship: None
+    rm._shower_rocks = []
+    rm._sector_index = 0
+    rm._sector = None
+    ship = PlayerShip()
+    ship.apply_difficulty_hull(30)
+    ship.hull = 0.0
+    ship._destroyed = True
+    rm.respawn_after_death(ship)
+    assert ship._destroyed is False
+    assert ship.hull == S.HULL_MAX + 30

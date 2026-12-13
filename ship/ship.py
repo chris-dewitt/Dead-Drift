@@ -19,6 +19,9 @@ class PlayerShip:
     def __init__(self):
         self.body       = RigidBody2D(S.SCREEN_W / 2, S.SCREEN_H / 2, mass=S.SHIP_MASS)
         self.hull       = S.HULL_MAX
+        # Heal ceiling. CASUAL raises it (+30); IRONS only lowers the
+        # starting hull and leaves this at HULL_MAX so repairs can recover.
+        self.hull_cap   = S.HULL_MAX
         self.fuel       = S.FUEL_MAX
         self.chain      = SignalChain()
         self.gun        = Gun()
@@ -163,8 +166,36 @@ class PlayerShip:
             self._destroyed = True
             bus.emit(EVT_SHIP_DESTROYED, source=source)
 
+    def apply_difficulty_hull(self, delta: int) -> None:
+        """Apply a difficulty start delta and the matching heal ceiling.
+
+        A positive delta (CASUAL) raises the ceiling so later heals can
+        reach the bonus. A negative delta (IRONS) only lowers the starting
+        hull — the ceiling stays at HULL_MAX.
+        """
+        self.hull_cap = S.HULL_MAX + max(0, delta)
+        if delta != 0:
+            self.hull = max(1.0, min(S.HULL_MAX + delta, self.hull + delta))
+
+    def sync_hull_cap(self, meta) -> None:
+        """Restore the heal ceiling from the save's difficulty. Does not
+        touch the current hull — checkpoint resume must not re-apply the
+        start bonus on top of a mid-run value."""
+        delta = 0
+        getter = getattr(meta, "hull_start_delta", None)
+        if callable(getter):
+            try:
+                delta = int(getter() or 0)
+            except (TypeError, ValueError):
+                delta = 0
+        self.hull_cap = S.HULL_MAX + max(0, delta)
+
     def repair(self, amount: float):
-        self.hull = min(S.HULL_MAX, self.hull + amount)
+        # Never lower hull. `min(cap, hull + amount)` used to do exactly
+        # that when CASUAL left hull above HULL_MAX: a fuel canister's
+        # +12 "patch" snapped 230 down to 200.
+        cap = getattr(self, "hull_cap", S.HULL_MAX)
+        self.hull = min(max(self.hull, cap), self.hull + amount)
 
     # ------------------------------------------------------------------
     @property
@@ -203,6 +234,7 @@ class PlayerShip:
     def reset(self):
         self.body              = RigidBody2D(S.SCREEN_W / 2, S.SCREEN_H / 2, mass=S.SHIP_MASS)
         self.hull              = S.HULL_MAX
+        self.hull_cap          = S.HULL_MAX
         self.fuel              = S.FUEL_MAX
         self._destroyed        = False
         self._thrusting        = False
