@@ -170,3 +170,20 @@ def test_checkpoint_roundtrips_wreck_state(mini_game):
     assert restored.gap_frac == pytest.approx(0.42)
     assert restored.weak_hp == 1
     assert restored.is_triggered is False
+
+
+def test_checkpoint_restore_keeps_casual_heal_ceiling(mini_game):
+    """Resume must put the heal ceiling back. A checkpoint stores hull but
+    not the ceiling; without a sync, the next canister snaps 230 down to 200."""
+    meta = mini_game.run_mgr.meta
+    mini_game.meta = meta
+    meta.set_difficulty("casual")
+    mini_game.ship.apply_difficulty_hull(30)
+    data = build_checkpoint(mini_game)
+    mini_game.ship.hull_cap = S.HULL_MAX
+    mini_game.ship.hull = S.HULL_MAX
+    assert restore_checkpoint(mini_game, data) is True
+    assert mini_game.ship.hull == pytest.approx(S.HULL_MAX + 30)
+    assert mini_game.ship.hull_cap == pytest.approx(S.HULL_MAX + 30)
+    mini_game.ship.repair(12.0)
+    assert mini_game.ship.hull == pytest.approx(S.HULL_MAX + 30)

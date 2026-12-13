@@ -626,6 +626,8 @@ def restore_checkpoint(game, data: dict) -> bool:
 
     _restore_entities(rm, data.get("entities", []))
     _restore_ship(ship, data.get("ship", {}))
+    if hasattr(ship, "sync_hull_cap"):
+        ship.sync_hull_cap(getattr(game, "meta", None))
     rm._frame_name = data.get("frame_name", "")
 
     flow = data.get("game_flow", {})
