@@ -848,8 +848,14 @@ class RunManager:
         if speed > S.SLINGSHOT_SPEED:
             for i, last_t in self._sling_well_t.items():
                 if self._sector_timer - last_t < 2.5:
-                    self._sector_timer = max(0.0,
-                                             self._sector_timer - S.SLINGSHOT_BONUS)
+                    # Timer counts up to the gate, so the bonus moves it
+                    # forward. SLINGSHOT ONLY adds its own fraction in
+                    # `_on_slingshot` (a flat +5s would stack on top).
+                    if not self.mutators.is_active("slingshot_only"):
+                        self._sector_timer = min(
+                            self._sector_dur,
+                            self._sector_timer + S.SLINGSHOT_BONUS,
+                        )
                     bus.emit(EVT_SLINGSHOT, speed=speed)
                     self._sling_cd = 8.0
                     break
