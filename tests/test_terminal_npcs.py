@@ -70,6 +70,44 @@ def test_toll_pay_requires_amount_not_bare_pay():
     assert t2.bribe_cost() == 1500
 
 
+def test_toll_payment_is_not_an_id_or_a_form(monkeypatch):
+    """'id'/'form' are whole words. Substring matches stole the payment.
+
+    'I paid 1500' contains 'id', and 'information' contains 'form'. That
+    check runs before the toll, so a courier trying to pay either got a
+    free wave-through (RELEASE, bribe 0 — the run then banks the release
+    payout) or burned a turn of patience. Real IDs and forms still count.
+    """
+    from terminal.npc_logic import make_npc
+    from terminal.npcs.base_npc import NPCOutcome
+
+    # Paperwork would release on this roll. Payment must still win.
+    monkeypatch.setattr(random, "random", lambda: 0.0)
+
+    paid_lines = [
+        "I paid 1500",
+        "I did pay the fifteen hundred",
+        "I said I'll pay 1500 credits",
+        "I need information, I'll pay 1500",
+        "I'd like to pay 1500",
+    ]
+    for line in paid_lines:
+        t = make_npc("toll_authority")
+        outcome, _ = t.respond(line)
+        assert outcome == NPCOutcome.RELEASE, line
+        assert t._paid, line
+        assert t.bribe_cost() == 1500, line
+        assert t._paperwork_turns == 0, line
+
+    for line in ("here is my id", "I have the forms", "here is my identification"):
+        t = make_npc("toll_authority")
+        outcome, _ = t.respond(line)
+        assert outcome == NPCOutcome.RELEASE, line
+        assert not t._paid, line
+        assert t.bribe_cost() == 0, line
+        assert t._paperwork_turns == 1, line
+
+
 def test_toll_path_progress():
     from terminal.npc_logic import make_npc
 

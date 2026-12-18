@@ -14,6 +14,7 @@ Outcomes:
 from __future__ import annotations
 import random
 from terminal.npcs.base_npc import BaseNPC, NPCOutcome
+from terminal.npcs.keywords import hit
 from terminal.nlp_parser import ParsedInput
 from core.event_bus import bus, EVT_NLP_EXPLOIT
 
@@ -22,10 +23,16 @@ _TOLL_COST = 1500
 _LOW_BRIBE_KEYWORDS = [
     "five hundred", "500", "one thousand", "1000",
 ]
-_PAPERWORK_KEYWORDS = [
-    "form", "paperwork", "documentation", "permit", "certificate",
-    "authorisation", "authorization", "id", "clearance", "waiver",
+# Longer paperwork words are safe as substrings ("permit" still catches
+# "permits"). "form" and "id" are not: "form" lives inside *information*
+# and "id" lives inside *paid*, *did*, *said*, and *valid*. This check
+# runs before the toll, so those ordinary payment lines never paid —
+# half the time the gate opened for free.
+_PAPERWORK_PHRASES = [
+    "paperwork", "documentation", "permit", "certificate",
+    "authorisation", "authorization", "identification", "clearance", "waiver",
 ]
+_PAPERWORK_WORDS = ("form", "forms", "id", "ids")
 _UNION_GRIPE_WORDS = [
     "union", "local 404", "local404", "repo man", "repo", "them",
     "barge", "dispatcher", "collector", "those guys", "those people",
@@ -116,7 +123,7 @@ class TollAuthority(BaseNPC):
             self.disposition = -10
             return NPCOutcome.IMPOUND
 
-        if any(w in text_l for w in _PAPERWORK_KEYWORDS):
+        if hit(text_l, _PAPERWORK_PHRASES, _PAPERWORK_WORDS):
             self._current_path = "PAPERWORK"
             self._paperwork_turns += 1
             self.disposition += 1
