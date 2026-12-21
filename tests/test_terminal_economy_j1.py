@@ -248,3 +248,61 @@ def test_terminal_without_econ_never_crashes():
     k.stage_transaction(2000, dual_ledger=True, label="X")
     term = Terminal(k, econ=None)      # no adapter injected
     term._apply_pending_transaction()  # must be a safe no-op
+
+
+# ── run wallet vs per-sector tally ──────────────────────────────────────────
+
+def _run_after_first_sector(tmp_path):
+    """Clear sector 1 the real way so `_sector_credits` is wiped to 0."""
+    from roguelite.meta_progression import MetaProgression
+    from roguelite.run_manager import RunManager
+    from ship.ship import PlayerShip
+
+    meta = MetaProgression(save_path=tmp_path / "meta.json")
+    ship = PlayerShip()
+    rm = RunManager(meta)
+    rm.start_run(ship)
+    rm.apply_draft(ship)
+    rm._on_slingshot(speed=300)
+    rm._advance_sector()
+    if rm._shop_pending:
+        rm._load_next_sector()
+    return rm, ship, meta
+
+
+def test_priced_terminals_see_run_wallet_after_sector_advance(tmp_path):
+    """HUD recovered credits must still buy Kress/Mira after a jump.
+
+    `_advance_sector` zeros `_sector_credits` (the flash-card tally). Terminals
+    used to treat that tally as the wallet, so Kress said 'You have 0 on you'
+    while the HUD still showed thousands recovered.
+    """
+    rm, _ship, _meta = _run_after_first_sector(tmp_path)
+    assert rm._run_debt_reduced >= 5000
+    assert rm._sector_credits == 0
+
+    ctx = rm._build_run_context()
+    assert ctx["credits"] == rm._run_debt_reduced
+    assert rm._make_terminal_economy().credits() == rm._run_debt_reduced
+
+    k = _kress(ctx["credits"])
+    stim = next(e for e in k._CONTRABAND_MENU if e[2] == EFFECT_STIM)
+    out, _line = k._sell(stim[0], stim[1], effect=stim[2], path="CONTRABAND")
+    assert out == NPCOutcome.RELEASE
+    assert k.take_pending_transaction()["amount"] == stim[1]
+
+    m = _mira(ctx["credits"])
+    out, _line = m.respond("here's 700 credits for a patch")
+    assert out == NPCOutcome.RELEASE
+    assert m.take_pending_transaction()["amount"] == 700
+
+
+def test_terminal_charge_spends_run_wallet_when_sector_tally_is_zero(tmp_path):
+    rm, _ship, meta = _run_after_first_sector(tmp_path)
+    before_run = rm._run_debt_reduced
+    before_debt = meta.debt
+    econ = rm._make_terminal_economy()
+    assert econ.charge(700, dual_ledger=False, label="MIRA REPAIR") is True
+    assert rm._run_debt_reduced == before_run - 700
+    assert meta.debt == before_debt
+
