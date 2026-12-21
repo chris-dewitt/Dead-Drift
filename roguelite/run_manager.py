@@ -981,7 +981,10 @@ class RunManager:
         ctx: dict = {"sector_index":    self._sector_index,
                      # J.1 — spendable run credits, so NPCs can honestly
                      # decide sale-vs-counter-offer on priced paths.
-                     "credits":         getattr(self, "_sector_credits", 0),
+                     # `_sector_credits` is the per-sector flash tally and is
+                     # zeroed on every sector advance / death retry; the HUD
+                     # and shop spend `_run_debt_reduced`.
+                     "credits":         getattr(self, "_run_debt_reduced", 0),
                      "run_credits":     self._run_debt_reduced,
                      "run_snaps":       self._run_snaps,
                      "run_slingshots":  self._run_slingshots,
@@ -1063,7 +1066,7 @@ class RunManager:
                 self._ship.repair(amount)
 
         return TerminalEconomy(
-            get_credits=lambda: self._sector_credits,
+            get_credits=lambda: self._run_debt_reduced,
             deduct_credits=_deduct,
             add_debt=lambda amt, label: self.meta.add_debt(amt, source=label),
             repair=_repair,
