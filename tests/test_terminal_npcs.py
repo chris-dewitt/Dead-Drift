@@ -80,6 +80,43 @@ def test_toll_path_progress():
     assert paths["UNION GRIPE"][1] == 2
 
 
+def test_toll_ordinary_complaint_does_not_call_a_barge():
+    """Bare hostile tokens used to substring-match ordinary English.
+    'kill' inside *killing* / *skill*, and 'die' inside *died* / *diet*,
+    IMPOUNDed the courier and flagged a repo barge."""
+    from terminal.npc_logic import make_npc
+    from terminal.npcs.base_npc import NPCOutcome
+
+    for line in (
+        "the paperwork is killing me",
+        "this wait is killing me",
+        "I don't have the skill for this",
+        "I almost died getting here",
+        "I'm on a diet of ration bars",
+    ):
+        t = make_npc("toll_authority")
+        out, _ = t.respond(line)
+        assert out == NPCOutcome.CONTINUE, line
+        assert t.barge_called is False, line
+        assert t._current_path != "HOSTILE", line
+
+
+def test_toll_real_threat_still_calls_a_barge():
+    from terminal.npc_logic import make_npc
+    from terminal.npcs.base_npc import NPCOutcome
+
+    t = make_npc("toll_authority")
+    out, _ = t.respond("I'll shoot the gate")
+    assert out == NPCOutcome.IMPOUND
+    assert t.barge_called is True
+    assert t._current_path == "HOSTILE"
+
+    t2 = make_npc("toll_authority")
+    out2, _ = t2.respond("kill the transponder")
+    assert out2 == NPCOutcome.IMPOUND
+    assert t2.barge_called is True
+
+
 def test_corridor_update_smoke():
     import pygame
 
