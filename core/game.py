@@ -294,6 +294,10 @@ class Game:
             if sector_idx > cur_last:
                 self.run_mgr.bax_context["last_sector_reached"] = sector_idx
         self._run_just_completed = False
+        # Death ends the run. Leaving the mid-run checkpoint in place made
+        # RESUME RUN restore the living pre-death ship after the clone fee.
+        if self.save_mgr is not None:
+            self.save_mgr.delete_run_checkpoint()
         # Pick the Bax decanting line once — cached so _render_decanting doesn't
         # re-roll it every frame, which makes the text flash/go crazy.
         src  = getattr(self.ship, "last_damage_source", "unknown")
