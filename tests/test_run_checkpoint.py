@@ -170,3 +170,66 @@ def test_checkpoint_roundtrips_wreck_state(mini_game):
     assert restored.gap_frac == pytest.approx(0.42)
     assert restored.weak_hp == 1
     assert restored.is_triggered is False
+
+
+def test_checkpoint_resume_does_not_rehit_gravity_well_core(mini_game):
+    """Saving inside a well core must not deal another 15 hull on resume.
+
+    well_hit_times used to be keyed by id(well) and then discarded on
+    restore, so RESUME RUN while overlapping a core immediately applied
+    the hit again. At hull <= 15 that destroyed the ship.
+    """
+    rm = mini_game.run_mgr
+    ship = mini_game.ship
+    well = rm._sector.gravity.wells[0]
+    ship.body.pos.x = well.pos.x
+    ship.body.pos.y = well.pos.y
+    ship.hull = 10.0
+    rm._sector_timer = 5.0
+    rm._well_hit_times = {0: 5.0}
+
+    data = build_checkpoint(mini_game)
+    assert data["run_mgr"]["well_hit_times"]["0"] == pytest.approx(5.0)
+
+    ship.hull = 200.0
+    rm._well_hit_times = {}
+    assert restore_checkpoint(mini_game, data) is True
+    assert mini_game.ship.hull == pytest.approx(10.0)
+    assert rm._well_hit_times.get(0) == pytest.approx(5.0)
+
+    restored_well = rm._sector.gravity.wells[0]
+    mini_game.ship.body.pos.x = restored_well.pos.x
+    mini_game.ship.body.pos.y = restored_well.pos.y
+    rm.update(1 / 60)
+    assert mini_game.ship._destroyed is False
+    assert mini_game.ship.hull == pytest.approx(10.0)
+
+    rm._sector_timer = 6.1
+    restored_well = rm._sector.gravity.wells[0]
+    mini_game.ship.body.pos.x = restored_well.pos.x
+    mini_game.ship.body.pos.y = restored_well.pos.y
+    rm.update(1 / 60)
+    assert mini_game.ship.hull == pytest.approx(0.0)
+    assert mini_game.ship._destroyed is True
+
+
+def test_legacy_id_keyed_well_hit_times_do_not_kill_on_resume(mini_game):
+    """Pre-fix checkpoints stored unstable id(well) keys."""
+    rm = mini_game.run_mgr
+    ship = mini_game.ship
+    well = rm._sector.gravity.wells[0]
+    ship.body.pos.x = well.pos.x
+    ship.body.pos.y = well.pos.y
+    ship.hull = 10.0
+    rm._sector_timer = 5.0
+
+    data = build_checkpoint(mini_game)
+    data["run_mgr"]["well_hit_times"] = {str(id(well)): 5.0}
+
+    assert restore_checkpoint(mini_game, data) is True
+    restored_well = rm._sector.gravity.wells[0]
+    mini_game.ship.body.pos.x = restored_well.pos.x
+    mini_game.ship.body.pos.y = restored_well.pos.y
+    rm.update(1 / 60)
+    assert mini_game.ship._destroyed is False
+    assert mini_game.ship.hull == pytest.approx(10.0)

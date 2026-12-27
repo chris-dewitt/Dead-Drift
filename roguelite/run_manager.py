@@ -577,14 +577,18 @@ class RunManager:
         self._check_debt_recovered_milestones()
 
         # Gravity-well core — capped hull damage (matches play.py demo)
+        # Key cooldowns by well index so a checkpoint can restore them.
+        # id(well) is not stable across save/load.
         if self._ship.is_alive:
             well = self._sector.gravity.check_collisions(self._ship.body)
             if well is not None:
-                well_id = id(well)
-                last = self._well_hit_times.get(well_id, -999.0)
+                well_idx = next(
+                    i for i, w in enumerate(self._sector.gravity.wells) if w is well
+                )
+                last = self._well_hit_times.get(well_idx, -999.0)
                 if self._sector_timer - last >= 1.0:
                     self._ship.take_damage(15.0, source="gravity_well")
-                    self._well_hit_times[well_id] = self._sector_timer
+                    self._well_hit_times[well_idx] = self._sector_timer
                 push = (self._ship.body.pos - well.pos).normalized() * 200.0
                 self._ship.body.apply_impulse(push)
 

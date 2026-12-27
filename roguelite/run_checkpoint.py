@@ -626,6 +626,9 @@ def restore_checkpoint(game, data: dict) -> bool:
 
     _restore_entities(rm, data.get("entities", []))
     _restore_ship(ship, data.get("ship", {}))
+    rm._well_hit_times = _restore_well_hit_times(
+        rm, ship, rmd.get("well_hit_times", {}),
+    )
     rm._frame_name = data.get("frame_name", "")
 
     flow = data.get("game_flow", {})
@@ -661,6 +664,35 @@ def restore_checkpoint(game, data: dict) -> bool:
         if hasattr(game, "_interstitial_t"):
             game._interstitial_t = float(flow.get("interstitial_t", 11.0))
     return True
+
+
+def _restore_well_hit_times(rm, ship, saved) -> dict[int, float]:
+    """Reload gravity-well core cooldowns keyed by well index.
+
+    Older checkpoints stored Python ``id(well)`` keys, which never match
+    the wells reconstructed on resume. If the ship is still inside a
+    core and that well has no restored cooldown, start one so the first
+    post-resume frame does not immediately re-apply the 15-hull hit.
+    """
+    restored: dict[int, float] = {}
+    wells = rm._sector.gravity.wells if rm._sector is not None else []
+    n_wells = len(wells)
+    if isinstance(saved, dict):
+        for key, value in saved.items():
+            try:
+                idx = int(key)
+                stamp = float(value)
+            except (TypeError, ValueError):
+                continue
+            if 0 <= idx < n_wells:
+                restored[idx] = stamp
+    if ship is not None and rm._sector is not None:
+        hit = rm._sector.gravity.check_collisions(ship.body)
+        if hit is not None:
+            idx = wells.index(hit)
+            if idx not in restored:
+                restored[idx] = float(getattr(rm, "_sector_timer", 0.0))
+    return restored
 
 
 def save_checkpoint_file(path: Path, game) -> None:
