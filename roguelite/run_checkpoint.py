@@ -616,6 +616,21 @@ def restore_checkpoint(game, data: dict) -> bool:
     rm._well_hit_times = {}
     rm._active_terminal = None
     rm._intercepting_barge = None
+    # Terminals, hailers, AI ships, and shower rocks are not serialized.
+    # Leaving the previous run's objects alive lets a resume — especially
+    # onto a different save slot — open a stale terminal or keep fighting
+    # leftover hostiles.
+    rm._pending_terminal = None
+    rm._terminal_arm_t = -1.0
+    rm._aiship_hail_pending = None
+    rm._ai_ships.clear()
+    rm._shower_rocks.clear()
+    rm._shower_t = 0.0
+    rm._collapsing_well = None
+    rm._debris_cloud = None
+    rm._solar_wind_t = 0.0
+    if getattr(rm, "flight_events", None) is not None:
+        rm.flight_events.reset()
     rm._ship = ship
 
     sec = data.get("sector")

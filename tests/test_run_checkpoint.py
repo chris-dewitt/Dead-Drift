@@ -129,6 +129,51 @@ def test_checkpoint_roundtrips_chapter_six_drive_and_pursuit_state(mini_game):
     assert restored_vessel._hits == 1
 
 
+def test_restore_clears_unserialized_transient_combat_and_terminals(mini_game):
+    """Resume must drop live objects the checkpoint never stored.
+
+    A pending jump/hail terminal, leftover AI ships, or a hail prompt from
+    the previous in-memory run would otherwise survive restore_checkpoint
+    and fire on the resumed flight — including after switching save slots.
+    """
+    from antagonists.ai_ship import AIShip
+    from antagonists.debris import DebrisRock
+    from terminal.npc_logic import make_npc
+    from terminal.terminal import Terminal
+
+    rm = mini_game.run_mgr
+    data = build_checkpoint(mini_game)
+
+    npc = make_npc("gary", run_context={"credits": 0, "run_credits": 0, "sector_index": 0})
+    rm._pending_terminal = Terminal(npc)
+    rm._terminal_arm_t = 0.0
+    leftover = AIShip()
+    rm._ai_ships = [leftover]
+    rm._aiship_hail_pending = leftover
+    rm._shower_rocks = [DebrisRock()]
+    rm._shower_t = 9.0
+    rm._solar_wind_t = 3.0
+    rm.flight_events.active = object()
+    rm.flight_events.t_remaining = 4.0
+
+    assert restore_checkpoint(mini_game, data) is True
+
+    assert rm._pending_terminal is None
+    assert rm._terminal_arm_t == -1.0
+    assert rm._active_terminal is None
+    assert rm._ai_ships == []
+    assert rm._aiship_hail_pending is None
+    assert rm._shower_rocks == []
+    assert rm._shower_t == 0.0
+    assert rm._solar_wind_t == 0.0
+    assert rm.flight_events.active is None
+
+    rm._t = 10.0
+    rm._last_voice_char_t = -10.0
+    rm.update(1 / 60)
+    assert rm.active_terminal is None
+
+
 def test_terminal_checkpoint_resumes_safe_state(mini_game):
     mini_game.states = MagicMock(state=GameState.TERMINAL)
     mini_game._state_before_pause = None
