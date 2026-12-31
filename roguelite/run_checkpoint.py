@@ -587,7 +587,10 @@ def restore_checkpoint(game, data: dict) -> bool:
     # don't have this field yet (old saves stay loadable).
     rm._run_total_time = float(rmd.get("run_total_time", 0.0))
     rm._jump_ready_fired = bool(rmd.get("jump_ready_fired", False))
-    rm._pending_advance = bool(rmd.get("pending_advance", False))
+    # Terminals are not serialized. A saved jump-gate leaves
+    # `_pending_advance` armed with no open terminal; the next unrelated
+    # completion (Kress, hail, toll) would then skip the sector or climax.
+    rm._pending_advance = False
     rm._shop_pending = bool(rmd.get("shop_pending", False))
     rm._spawn_queue = [tuple(x) for x in rmd.get("spawn_queue", [])]
     rm._flare_cd = float(rmd.get("flare_cd", 22.0))

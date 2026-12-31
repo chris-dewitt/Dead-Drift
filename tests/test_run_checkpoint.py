@@ -129,6 +129,42 @@ def test_checkpoint_roundtrips_chapter_six_drive_and_pursuit_state(mini_game):
     assert restored_vessel._hits == 1
 
 
+def test_restore_clears_pending_advance_when_jump_terminal_is_dropped(mini_game):
+    """Resume must not keep a jump-gate advance flag without the terminal.
+
+    Checkpoints remap TERMINAL to FLIGHT and never serialize the open
+    negotiation. If `_pending_advance` survived, finishing Kress or a hail
+    after Resume Run would skip the sector — and on the last sector would
+    complete the chapter without the climax terminal.
+    """
+    rm = mini_game.run_mgr
+    rm._sector_timer = rm._sector_dur + 1.0
+    rm._open_jump_terminal()
+    assert rm._pending_advance is True
+    assert rm.active_terminal is not None or rm._pending_terminal is not None
+
+    mini_game.states = MagicMock(state=GameState.TERMINAL)
+    data = build_checkpoint(mini_game)
+    assert data["game_state"] == "FLIGHT"
+    assert data["run_mgr"]["pending_advance"] is True
+
+    sector_before = rm._sector_index
+    rm._active_terminal = None
+    rm._pending_terminal = None
+    assert restore_checkpoint(mini_game, data) is True
+    assert rm._pending_advance is False
+    assert rm.active_terminal is None
+
+    rm._kress_called_this_sector = False
+    rm._open_kress_terminal()
+    if rm._pending_terminal is not None and rm._active_terminal is None:
+        rm._active_terminal = rm._pending_terminal
+        rm._pending_terminal = None
+    rm.on_terminal_complete("release")
+    assert rm._sector_index == sector_before
+    assert rm._pending_advance is False
+
+
 def test_terminal_checkpoint_resumes_safe_state(mini_game):
     mini_game.states = MagicMock(state=GameState.TERMINAL)
     mini_game._state_before_pause = None
