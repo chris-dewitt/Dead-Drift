@@ -205,8 +205,6 @@ Spec → [`docs/SOUNDTRACK_PLAN.md`](docs/SOUNDTRACK_PLAN.md) · Recording stems
 | `docs/MOBILE_ANDROID.md` | Android slice — touch HUD, Play Store wrap |
 | `CLAUDE.md` | Agent pointer (rules for AI coders) |
 
-**Git identity:** Chris-dewitt / 168304930+chris-dewitt@users.noreply.github.com
-
 **Physics rule:** Never multiply force by `dt` at the call site — `RigidBody2D.integrate(dt)` handles that. (Corridor platformer uses hand-rolled kinematics, not RigidBody2D.)
 
 ---
